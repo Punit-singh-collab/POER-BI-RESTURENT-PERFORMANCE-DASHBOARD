@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Executive Enterprise Performance Analytics | Power BI Style</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        pbi: {
+                            gold: '#F2C80F',
+                            blue: '#2962FF',
+                            teal: '#00BCD4',
+                            green: '#00E676',
+                            purple: '#8E24AA',
+                            red: '#FF5252',
+                            darkBg: '#131722',
+                            cardBg: '#1E222D',
+                            hoverBg: '#2A2E39',
+                            border: '#363A45',
+                            lightBg: '#F4F5F7',
+                            lightCard: '#FFFFFF',
+                            lightBorder: '#E0E3EB'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Segoe UI', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Chart.js and Plugins -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Vis-Network for Star Schema View -->
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <style>
+        /* Custom Scrollbar for Power BI Feel */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.1);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(100, 110, 130, 0.4);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 110, 130, 0.7);
+        }
+        /* Custom Tooltip Styling */
+        .chartjs-tooltip {
+            opacity: 1;
+            position: absolute;
+            background: rgba(30, 34, 45, 0.95);
+            color: #E0E3EB;
+            border: 1px solid #363A45;
+            border-radius: 6px;
+            padding: 8px 12px;
+            pointer-events: none;
+            transition: all 0.1s ease;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            font-size: 12px;
+            z-index: 100;
+        }
+        .light .chartjs-tooltip {
+            background: rgba(255, 255, 255, 0.95);
+            color: #131722;
+            border-color: #E0E3EB;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body class="bg-pbi-darkBg text-gray-200 font-sans min-h-screen flex flex-col transition-colors duration-200 dark:bg-pbi-darkBg dark:text-gray-200 bg-pbi-lightBg text-gray-800">
+
+    <!-- Header / Top Ribbon -->
+    <header class="bg-pbi-cardBg border-b border-pbi-border px-4 py-2.5 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-30 dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder shadow-sm">
+        <!-- Title & Brand -->
+        <div class="flex items-center space-x-3">
+            <div class="w-8 h-8 rounded bg-pbi-gold flex items-center justify-center font-bold text-pbi-darkBg shadow-md">
+                <i class="fa-solid me-0.5 fa-chart-column text-lg"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-lg leading-tight flex items-center gap-2">
+                    Executive Enterprise Performance Analytics
+                    <span id="activeFilterBadge" class="hidden text-xs bg-pbi-gold/20 text-pbi-gold border border-pbi-gold/40 px-2 py-0.5 rounded-full font-normal">
+                        Filtered: <span id="filterBadgeText"></span>
+                    </span>
+                </h1>
+                <p class="text-xs text-gray-400 dark:text-gray-400 text-gray-500">Power BI Desktop - Enterprise Workspace | Last Refreshed: <span id="lastRefreshed">Just now</span></p>
+            </div>
+        </div>
+
+        <!-- Dynamic Slicers & Global Controls -->
+        <div class="flex items-center flex-wrap gap-2.5 text-sm">
+            <!-- Date Range Slicer -->
+            <div class="flex items-center bg-pbi-darkBg dark:bg-pbi-darkBg bg-gray-100 border border-pbi-border dark:border-pbi-border border-pbi-lightBorder rounded px-2.5 py-1">
+                <i class="fa-regular fa-calendar text-pbi-gold mr-2 text-xs"></i>
+                <label for="dateSlicer" class="sr-only">Date Range</label>
+                <select id="dateSlicer" onchange="applyGlobalFilters()" class="bg-transparent text-xs font-medium focus:outline-none cursor-pointer text-inherit">
+                    <option value="YTD" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">Year to Date (YTD)</option>
+                    <option value="Q3" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">Q3 2026</option>
+                    <option value="Q2" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">Q2 2026</option>
+                    <option value="Q1" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">Q1 2026</option>
+                    <option value="ALL" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">All Time (Full Year)</option>
+                </select>
+            </div>
+
+            <!-- Region Slicer -->
+            <div class="flex items-center bg-pbi-darkBg dark:bg-pbi-darkBg bg-gray-100 border border-pbi-border dark:border-pbi-border border-pbi-lightBorder rounded px-2.5 py-1">
+                <i class="fa-solid fa-globe text-pbi-blue mr-2 text-xs"></i>
+                <label for="regionSlicer" class="sr-only">Region</label>
+                <select id="regionSlicer" onchange="applyGlobalFilters()" class="bg-transparent text-xs font-medium focus:outline-none cursor-pointer text-inherit">
+                    <option value="ALL" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">All Regions</option>
+                    <option value="North America" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">North America</option>
+                    <option value="Europe" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">Europe</option>
+                    <option value="APAC" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">APAC</option>
+                    <option value="LATAM" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">LATAM</option>
+                </select>
+            </div>
+
+            <!-- Department Slicer -->
+            <div class="flex items-center bg-pbi-darkBg dark:bg-pbi-darkBg bg-gray-100 border border-pbi-border dark:border-pbi-border border-pbi-lightBorder rounded px-2.5 py-1">
+                <i class="fa-solid fa-sitemap text-pbi-teal mr-2 text-xs"></i>
+                <label for="deptSlicer" class="sr-only">Department</label>
+                <select id="deptSlicer" onchange="applyGlobalFilters()" class="bg-transparent text-xs font-medium focus:outline-none cursor-pointer text-inherit">
+                    <option value="ALL" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">All Departments</option>
+                    <option value="Enterprise Sales" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">Enterprise Sales</option>
+                    <option value="Cloud SaaS" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">Cloud SaaS</option>
+                    <option value="Consulting" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">Consulting</option>
+                    <option value="Hardware Services" class="bg-pbi-cardBg text-gray-200 dark:bg-pbi-cardBg dark:text-gray-200 bg-white text-gray-800">Hardware Services</option>
+                </select>
+            </div>
+
+            <!-- Action Buttons -->
+            <button onclick="resetAllFilters()" title="Reset All Slicers" class="p-1.5 px-2.5 bg-pbi-hoverBg hover:bg-gray-700 text-xs rounded border border-pbi-border dark:bg-pbi-hoverBg dark:border-pbi-border bg-gray-200 dark:hover:bg-gray-600 hover:bg-gray-300 transition">
+                <i class="fa-solid fa-rotate-left mr-1"></i> Reset
+            </button>
+            <button onclick="exportReportData()" title="Export CSV" class="p-1.5 px-2.5 bg-pbi-hoverBg hover:bg-gray-700 text-xs rounded border border-pbi-border dark:bg-pbi-hoverBg dark:border-pbi-border bg-gray-200 dark:hover:bg-gray-600 hover:bg-gray-300 transition">
+                <i class="fa-solid fa-file-csv mr-1 text-pbi-green"></i> Export Data
+            </button>
+            <button onclick="window.print()" title="Print/Save as PDF" class="p-1.5 px-2.5 bg-pbi-hoverBg hover:bg-gray-700 text-xs rounded border border-pbi-border dark:bg-pbi-hoverBg dark:border-pbi-border bg-gray-200 dark:hover:bg-gray-600 hover:bg-gray-300 transition">
+                <i class="fa-solid fa-file-pdf mr-1 text-pbi-gold"></i> Export PDF
+            </button>
+            <button onclick="toggleDarkMode()" title="Toggle Light/Dark Theme" class="p-1.5 px-2.5 bg-pbi-gold/20 text-pbi-gold hover:bg-pbi-gold/30 text-xs rounded border border-pbi-gold/40 font-medium transition">
+                <i id="themeIcon" class="fa-solid fa-sun"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Container layout with sidebar -->
+    <div class="flex flex-1 overflow-hidden">
+        <!-- Left Sidebar Navigation -->
+        <aside class="w-64 bg-pbi-cardBg border-r border-pbi-border flex flex-col justify-between shrink-0 dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder">
+            <div class="p-3">
+                <div class="text-xs uppercase tracking-wider font-semibold text-gray-400 px-3 py-2">Report Pages</div>
+                <nav class="space-y-1">
+                    <button onclick="switchTab('overview')" id="nav-overview" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-pbi-gold text-pbi-darkBg shadow-md transition">
+                        <i class="fa-solid fa-chart-pie text-sm"></i>
+                        <span>Overview Dashboard</span>
+                    </button>
+                    <button onclick="switchTab('sales')" id="nav-sales" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white hover:bg-pbi-hoverBg transition dark:hover:bg-pbi-hoverBg hover:bg-gray-100 dark:hover:text-white hover:text-gray-900">
+                        <i class="fa-solid fa-sack-dollar text-sm"></i>
+                        <span>Sales & Revenue</span>
+                    </button>
+                    <button onclick="switchTab('customer')" id="nav-customer" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white hover:bg-pbi-hoverBg transition dark:hover:bg-pbi-hoverBg hover:bg-gray-100 dark:hover:text-white hover:text-gray-900">
+                        <i class="fa-solid fa-users text-sm"></i>
+                        <span>Customer Analytics</span>
+                    </button>
+                    <button onclick="switchTab('kpi')" id="nav-kpi" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white hover:bg-pbi-hoverBg transition dark:hover:bg-pbi-hoverBg hover:bg-gray-100 dark:hover:text-white hover:text-gray-900">
+                        <i class="fa-solid fa-table-cells-large text-sm"></i>
+                        <span>Operational KPI Matrix</span>
+                    </button>
+                    <button onclick="switchTab('schema')" id="nav-schema" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white hover:bg-pbi-hoverBg transition dark:hover:bg-pbi-hoverBg hover:bg-gray-100 dark:hover:text-white hover:text-gray-900">
+                        <i class="fa-solid fa-diagram-project text-sm"></i>
+                        <span>Data Model / Schema View</span>
+                    </button>
+                </nav>
+            </div>
+
+            <!-- Sidebar Footer Status -->
+            <div class="p-3 border-t border-pbi-border text-xs text-gray-400 dark:border-pbi-border border-pbi-lightBorder">
+                <div class="flex items-center justify-between mb-1">
+                    <span>Model Engine:</span>
+                    <span class="text-pbi-green font-mono text-[10px]">VertiPaq In-Memory</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span>DAX Queries:</span>
+                    <span class="text-pbi-blue font-mono text-[10px]">Optimized (0.02s)</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 overflow-y-auto p-4 md:p-6 bg-pbi-darkBg dark:bg-pbi-darkBg bg-pbi-lightBg">
+            
+            <!-- PAGE 1: OVERVIEW DASHBOARD -->
+            <div id="page-overview" class="space-y-6">
+                <!-- KPI Scorecards Grid -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <!-- Revenue KPI -->
+                    <div class="bg-pbi-cardBg border border-pbi-border rounded-xl p-4 relative overflow-hidden dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder shadow-sm hover:border-pbi-gold/50 transition duration-150">
+                        <div class="flex justify-between items-start mb-2">
+                            <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Total Revenue</span>
+                            <span class="text-xs bg-pbi-green/10 text-pbi-green font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                                <i class="fa-solid fa-arrow-trend-up"></i> +14.2%
+                            </span>
+                        </div>
+                        <div class="flex items-baseline justify-between">
+                            <span id="kpi-revenue" class="text-2xl lg:text-3xl font-extrabold tracking-tight">$12.8M</span>
+                            <span class="text-xs text-gray-400">vs Target ($12.0M)</span>
+                        </div>
+                        <div class="mt-3 h-8">
+                            <canvas id="sparkline-revenue"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Net Margin KPI -->
+                    <div class="bg-pbi-cardBg border border-pbi-border rounded-xl p-4 relative overflow-hidden dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder shadow-sm hover:border-pbi-blue/50 transition duration-150">
+                        <div class="flex justify-between items-start mb-2">
+                            <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Net Profit Margin</span>
+                            <span class="text-xs bg-pbi-green/10 text-pbi-green font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                                <i class="fa-solid fa-arrow-trend-up"></i> +2.1%
+                            </span>
+                        </div>
+                        <div class="flex items-baseline justify-between">
+                            <span id="kpi-margin" class="text-2xl lg:text-3xl font-extrabold tracking-tight">24.6%</span>
+                            <span class="text-xs text-gray-400">Target (22.5%)</span>
+                        </div>
+                        <div class="mt-3 h-8">
+                            <canvas id="sparkline-margin"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Active Customers KPI -->
+                    <div class="bg-pbi-cardBg border border-pbi-border rounded-xl p-4 relative overflow-hidden dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder shadow-sm hover:border-pbi-teal/50 transition duration-150">
+                        <div class="flex justify-between items-start mb-2">
+                            <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Active Customers</span>
+                            <span class="text-xs bg-pbi-green/10 text-pbi-green font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                                <i class="fa-solid fa-arrow-trend-up"></i> +8.5%
+                            </span>
+                        </div>
+                        <div class="flex items-baseline justify-between">
+                            <span id="kpi-customers" class="text-2xl lg:text-3xl font-extrabold tracking-tight">48,290</span>
+                            <span class="text-xs text-gray-400">New +1,240</span>
+                        </div>
+                        <div class="mt-3 h-8">
+                            <canvas id="sparkline-customers"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Customer Lifetime Value KPI -->
+                    <div class="bg-pbi-cardBg border border-pbi-border rounded-xl p-4 relative overflow-hidden dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder shadow-sm hover:border-pbi-purple/50 transition duration-150">
+                        <div class="flex justify-between items-start mb-2">
+                            <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Avg CLV</span>
+                            <span class="text-xs bg-pbi-green/10 text-pbi-green font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                                <i class="fa-solid fa-arrow-trend-up"></i> +4.8%
+                            </span>
+                        </div>
+                        <div class="flex items-baseline justify-between">
+                            <span id="kpi-clv" class="text-2xl lg:text-3xl font-extrabold tracking-tight">$1,420</span>
+                            <span class="text-xs text-gray-400">CAC ($310)</span>
+                        </div>
+                        <div class="mt-3 h-8">
+                            <canvas id="sparkline-clv"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Charts Row 1: Combo Trend & Regional Donut -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Revenue & Margin Trend (2 Cols) -->
+                    <div class="lg:col-span-2 bg-pbi-cardBg border border-pbi-border rounded-xl p-5 dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder shadow-sm flex flex-col">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h3 class="font-bold text-sm tracking-wide flex items-center gap-2">
+                                    Revenue & Margin Trend Analysis
+                                    <i class="fa-solid fa-circle-info text-gray-500 text-xs" title="Bar represents Monthly Revenue ($M), Line represents Profit Margin (%)"></i>
+                                </h3>
+                                <p class="text-xs text-gray-400">Monthly actuals vs profit margin performance</p>
+                            </div>
+                            <span class="text-[10px] bg-pbi-darkBg px-2 py-1 rounded text-gray-400 font-mono border border-pbi-border dark:bg-pbi-darkBg dark:border-pbi-border bg-gray-100 border-pbi-lightBorder">Cross-Filterable</span>
+                        </div>
+                        <div class="relative flex-1 min-h-[300px]">
+                            <canvas id="comboChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Regional Performance Distribution (Donut - 1 Col) -->
+                    <div class="bg-pbi-cardBg border border-pbi-border rounded-xl p-5 dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder shadow-sm flex flex-col">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h3 class="font-bold text-sm tracking-wide">Regional Breakdown</h3>
+                                <p class="text-xs text-gray-400">Click a slice to filter dashboard</p>
+                            </div>
+                            <button onclick="resetRegionFilter()" class="text-[10px] text-pbi-gold hover:underline">Reset Slice</button>
+                        </div>
+                        <div class="relative flex-1 flex items-center justify-center min-h-[260px]">
+                            <canvas id="regionDonutChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Charts Row 2: Sales Channel & Customer Acquisition Area Chart -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Sales Channel Breakdown (Stacked Bar) -->
+                    <div class="bg-pbi-cardBg border border-pbi-border rounded-xl p-5 dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder shadow-sm">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h3 class="font-bold text-sm tracking-wide">Sales Channel Breakdown</h3>
+                                <p class="text-xs text-gray-400">Direct, Enterprise, Partner & Online revenue contribution</p>
+                            </div>
+                        </div>
+                        <div class="relative min-h-[260px]">
+                            <canvas id="channelBarChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Customer Acquisition vs Churn Rate -->
+                    <div class="bg-pbi-cardBg border border-pbi-border rounded-xl p-5 dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder shadow-sm">
+                        <div class="flex items-center justify-between mb-4">
+                            <div>
+                                <h3 class="font-bold text-sm tracking-wide">Acquisition vs Churn Rate</h3>
+                                <p class="text-xs text-gray-400">Monthly new customer additions vs churned users</p>
+                            </div>
+                        </div>
+                        <div class="relative min-h-[260px]">
+                            <canvas id="churnAreaChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Top Products / Category Heatmap Table -->
+                <div class="bg-pbi-cardBg border border-pbi-border rounded-xl p-5 dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder shadow-sm">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                        <div>
+                            <h3 class="font-bold text-sm tracking-wide">Top Performing Product Offerings</h3>
+                            <p class="text-xs text-gray-400">Product performance breakdown with conditional margin indicators</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="tableSearch" onkeyup="filterTable()" placeholder="Search product..." class="bg-pbi-darkBg border border-pbi-border text-xs rounded px-3 py-1.5 focus:outline-none focus:border-pbi-gold text-inherit dark:bg-pbi-darkBg dark:border-pbi-border bg-gray-50 border-pbi-lightBorder">
+                            <button onclick="exportTableToCSV()" class="p-1.5 px-3 bg-pbi-hoverBg border border-pbi-border text-xs rounded font-medium hover:bg-gray-700 transition dark:bg-pbi-hoverBg dark:border-pbi-border bg-gray-100 dark:hover:bg-gray-600 hover:bg-gray-200">
+                                <i class="fa-solid fa-download mr-1"></i> Export
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs border-collapse" id="productTable">
+                            <thead>
+                                <tr class="border-b border-pbi-border dark:border-pbi-border border-pbi-lightBorder text-gray-400 uppercase">
+                                    <th class="py-3 px-4 font-semibold cursor-pointer" onclick="sortTable(0)">Product Category <i class="fa-solid fa-sort text-[10px] ml-1"></i></th>
+                                    <th class="py-3 px-4 font-semibold cursor-pointer" onclick="sortTable(1)">Region <i class="fa-solid fa-sort text-[10px] ml-1"></i></th>
+                                    <th class="py-3 px-4 font-semibold cursor-pointer text-right" onclick="sortTable(2)">Revenue ($) <i class="fa-solid fa-sort text-[10px] ml-1"></i></th>
+                                    <th class="py-3 px-4 font-semibold cursor-pointer text-right" onclick="sortTable(3)">Units Sold <i class="fa-solid fa-sort text-[10px] ml-1"></i></th>
+                                    <th class="py-3 px-4 font-semibold cursor-pointer" onclick="sortTable(4)">Margin Heatmap <i class="fa-solid fa-sort text-[10px] ml-1"></i></th>
+                                    <th class="py-3 px-4 font-semibold text-center">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="productTableBody" class="divide-y divide-pbi-border/50 dark:divide-pbi-border/50 divide-pbi-lightBorder">
+                                <!-- Dynamically populated by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PAGE 2: SALES & REVENUE TAB -->
+            <div id="page-sales" class="hidden space-y-6">
+                <div class="bg-pbi-cardBg border border-pbi-border rounded-xl p-6 dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder">
+                    <h2 class="text-lg font-bold mb-2">Deep-Dive Sales & Revenue Analytics</h2>
+                    <p class="text-xs text-gray-400 mb-6">Detailed quarterly sales metrics, pipeline conversion rates, and deal velocity breakdown.</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="h-72">
+                            <canvas id="salesDeepDiveChart"></canvas>
+                        </div>
+                        <div class="h-72">
+                            <canvas id="pipelineFunnelChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PAGE 3: CUSTOMER ANALYTICS TAB -->
+            <div id="page-customer" class="hidden space-y-6">
+                <div class="bg-pbi-cardBg border border-pbi-border rounded-xl p-6 dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder">
+                    <h2 class="text-lg font-bold mb-2">Customer Segmentation & Cohort Analysis</h2>
+                    <p class="text-xs text-gray-400 mb-6">Retention metrics, customer satisfaction scores (NPS), and tier distributions.</p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="h-72">
+                            <canvas id="customerTierChart"></canvas>
+                        </div>
+                        <div class="h-72">
+                            <canvas id="npsTrendChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PAGE 4: OPERATIONAL KPI MATRIX -->
+            <div id="page-kpi" class="hidden space-y-6">
+                <div class="bg-pbi-cardBg border border-pbi-border rounded-xl p-6 dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder">
+                    <h2 class="text-lg font-bold mb-2">Enterprise Operational KPI Scorecard Matrix</h2>
+                    <p class="text-xs text-gray-400 mb-6">Cross-departmental performance indicators against target baselines.</p>
+                    <div id="kpiMatrixGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- PAGE 5: DATA MODEL / SCHEMA VIEW -->
+            <div id="page-schema" class="hidden space-y-4">
+                <div class="bg-pbi-cardBg border border-pbi-border rounded-xl p-5 dark:bg-pbi-cardBg dark:border-pbi-border bg-white border-pbi-lightBorder">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4">
+                        <div>
+                            <h2 class="text-base font-bold flex items-center gap-2">
+                                <i class="fa-solid fa-diagram-project text-pbi-gold"></i>
+                                Enterprise Data Model (Star Schema Diagram)
+                            </h2>
+                            <p class="text-xs text-gray-400">Visually displaying central <code class="text-pbi-gold">FactSales</code> table connected to dimension tables with 1-to-Many (1:*) cardinalities.</p>
+                        </div>
+                        <div class="flex items-center gap-2 text-xs">
+                            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 bg-pbi-gold rounded-full inline-block"></span> Fact Table</span>
+                            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 bg-pbi-blue rounded-full inline-block"></span> Dimension Tables</span>
+                        </div>
+                    </div>
+                    <!-- Network Graph Canvas -->
+                    <div id="schemaNetwork" class="h-[550px] w-full border border-pbi-border/50 rounded-lg bg-pbi-darkBg/60 dark:bg-pbi-darkBg/60 bg-gray-50 dark:border-pbi-border border-pbi-lightBorder"></div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        // Global Dashboard State
+        const state = {
+            activeTab: 'overview',
+            filters: {
+                dateRange: 'YTD',
+                region: 'ALL',
+                department: 'ALL'
+            },
+            theme: 'dark',
+            selectedRegionSlice: null
+        };
+
+        // Master Dataset definition
+        const rawData = [
+            { category: 'Enterprise SaaS Suite', region: 'North America', dept: 'Cloud SaaS', revenue: 4200000, units: 1420, margin: 32, status: 'Optimal' },
+            { category: 'Cloud Infrastructure', region: 'North America', dept: 'Cloud SaaS', revenue: 2800000, units: 980, margin: 28, status: 'Optimal' },
+            { category: 'Consulting & Advisory', region: 'Europe', dept: 'Consulting', revenue: 1950000, units: 650, margin: 22, status: 'On Track' },
+            { category: 'Hardware Maintenance', region: 'Europe', dept: 'Hardware Services', revenue: 1200000, units: 410, margin: 15, status: 'At Risk' },
+            { category: 'AI Analytics Modules', region: 'APAC', dept: 'Enterprise Sales', revenue: 1650000, units: 580, margin: 35, status: 'Optimal' },
+            { category: 'Security Compliance', region: 'LATAM', dept: 'Enterprise Sales', revenue: 1000000, units: 390, margin: 19, status: 'On Track' }
+        ];
+
+        let comboChartInstance, regionDonutInstance, channelBarInstance, churnAreaInstance;
+        let sparklines = {};
+
+        // On Page Load Initialization
+        window.onload = function() {
+            initSparklines();
+            initCharts();
+            renderProductTable(rawData);
+            initSchemaDiagram();
+            renderKPIMatrix();
+            updateLastRefreshed();
+        };
+
+        function updateLastRefreshed() {
+            const now = new Date();
+            document.getElementById('lastRefreshed').innerText = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        // Tab Switching Logic
+        function switchTab(tabId) {
+            state.activeTab = tabId;
+            const tabs = ['overview', 'sales', 'customer', 'kpi', 'schema'];
+            
+            tabs.forEach(t => {
+                const pageEl = document.getElementById(`page-${t}`);
+                const navEl = document.getElementById(`nav-${t}`);
+                
+                if (t === tabId) {
+                    pageEl.classList.remove('hidden');
+                    navEl.className = "w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold bg-pbi-gold text-pbi-darkBg shadow-md transition";
+                } else {
+                    pageEl.classList.add('hidden');
+                    navEl.className = "w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold text-gray-400 hover:text-white hover:bg-pbi-hoverBg transition dark:hover:bg-pbi-hoverBg hover:bg-gray-100 dark:hover:text-white hover:text-gray-900";
+                }
+            });
+
+            // Lazy load specific tab charts if opened for the first time
+            if(tabId === 'sales') renderSalesDeepDive();
+            if(tabId === 'customer') renderCustomerAnalytics();
+            if(tabId === 'schema' && window.network) window.network.fit();
+        }
+
+        // Toggle Theme (Dark / Light)
+        function toggleDarkMode() {
+            const html = document.documentElement;
+            const themeIcon = document.getElementById('themeIcon');
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                html.classList.add('light');
+                themeIcon.className = "fa-solid fa-moon";
+                state.theme = 'light';
+            } else {
+                html.classList.remove('light');
+                html.classList.add('dark');
+                themeIcon.className = "fa-solid fa-sun";
+                state.theme = 'dark';
+            }
+            // Re-render charts for color updates if needed
+            if (comboChartInstance) comboChartInstance.update();
+        }
+
+        function initSparklines() {
+            const createSparkline = (id, data, color) => {
+                const ctx = document.getElementById(id).getContext('2d');
+                return new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: data.map((_, i) => i),
+                        datasets: [{
+                            data: data,
+                            borderColor: color,
+                            borderWidth: 2,
+                            fill: false,
+                            pointRadius: 0,
+                            tension: 0.3
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                        scales: { x: { display: false }, y: { display: false } }
+                    }
+                });
+            };
+
+            sparklines.revenue = createSparkline('sparkline-revenue', [10, 11, 10.5, 12, 11.8, 12.8], '#F2C80F');
+            sparklines.margin = createSparkline('sparkline-margin', [22, 23, 22.8, 24, 23.9, 24.6], '#2962FF');
+            sparklines.customers = createSparkline('sparkline-customers', [41, 43, 44, 46, 47, 48.2], '#00BCD4');
+            sparklines.clv = createSparkline('sparkline-clv', [1300, 1320, 1350, 1380, 1400, 1420], '#8E24AA');
+        }
+
+        function initCharts() {
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+            // 1. Combo Chart (Revenue & Margin)
+            const comboCtx = document.getElementById('comboChart').getContext('2d');
+            comboChartInstance = new Chart(comboCtx, {
+                type: 'bar',
+                data: {
+                    labels: months,
+                    datasets: [
+                        {
+                            label: 'Revenue ($M)',
+                            data: [0.85, 0.92, 0.98, 1.05, 1.10, 1.02, 1.15, 1.22, 1.18, 1.25, 1.30, 1.38],
+                            backgroundColor: 'rgba(41, 98, 255, 0.8)',
+                            hoverBackgroundColor: '#2962FF',
+                            borderRadius: 4,
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Profit Margin (%)',
+                            data: [21.5, 22.0, 22.8, 23.1, 23.8, 23.5, 24.2, 24.5, 24.0, 24.8, 25.1, 25.6],
+                            type: 'line',
+                            borderColor: '#F2C80F',
+                            borderWidth: 3,
+                            pointBackgroundColor: '#F2C80F',
+                            pointRadius: 3,
+                            tension: 0.3,
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9CA3AF', font: { size: 10 } } },
+                        y: { 
+                            grid: { color: 'rgba(255,255,255,0.05)' }, 
+                            ticks: { color: '#9CA3AF', font: { size: 10 }, callback: v => '$' + v + 'M' },
+                            title: { display: true, text: 'Revenue ($M)', color: '#9CA3AF', font: { size: 10 } }
+                        },
+                        y1: { 
+                            position: 'right', 
+                            grid: { drawOnChartArea: false }, 
+                            ticks: { color: '#F2C80F', font: { size: 10 }, callback: v => v + '%' },
+                            title: { display: true, text: 'Margin (%)', color: '#F2C80F', font: { size: 10 } }
+                        }
+                    },
+                    plugins: {
+                        legend: { labels: { color: '#E0E3EB', font: { size: 11 } } }
+                    }
+                }
+            });
+
+            // 2. Regional Donut Chart (With Interactive Slice Filtering)
+            const donutCtx = document.getElementById('regionDonutChart').getContext('2d');
+            regionDonutInstance = new Chart(donutCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['North America', 'Europe', 'APAC', 'LATAM'],
+                    datasets: [{
+                        data: [45, 25, 20, 10],
+                        backgroundColor: ['#2962FF', '#00BCD4', '#F2C80F', '#8E24AA'],
+                        borderWidth: 2,
+                        borderColor: '#1E222D'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { color: '#E0E3EB', font: { size: 11 } } }
+                    },
+                    onClick: (e, elements) => {
+                        if (elements.length > 0) {
+                            const index = elements[0].index;
+                            const regionName = regionDonutInstance.data.labels[index];
+                            document.getElementById('regionSlicer').value = regionName;
+                            applyGlobalFilters();
+                        }
+                    }
+                }
+            });
+
+            // 3. Sales Channel Stacked Bar
+            const channelCtx = document.getElementById('channelBarChart').getContext('2d');
+            channelBarInstance = new Chart(channelCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+                    datasets: [
+                        { label: 'Direct', data: [1.2, 1.4, 1.5, 1.8], backgroundColor: '#2962FF' },
+                        { label: 'Enterprise', data: [1.8, 2.0, 2.2, 2.5], backgroundColor: '#F2C80F' },
+                        { label: 'Partner', data: [0.8, 0.9, 1.1, 1.3], backgroundColor: '#00BCD4' },
+                        { label: 'Online', data: [0.5, 0.6, 0.7, 0.8], backgroundColor: '#00E676' }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { stacked: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9CA3AF' } },
+                        y: { stacked: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9CA3AF', callback: v => '$' + v + 'M' } }
+                    },
+                    plugins: { legend: { labels: { color: '#E0E3EB', font: { size: 10 } } } }
+                }
+            });
+
+            // 4. Customer Churn Area Chart
+            const churnCtx = document.getElementById('churnAreaChart').getContext('2d');
+            churnAreaInstance = new Chart(churnCtx, {
+                type: 'line',
+                data: {
+                    labels: months,
+                    datasets: [
+                        {
+                            label: 'Acquired Users',
+                            data: [1200, 1350, 1400, 1550, 1600, 1500, 1700, 1800, 1750, 1900, 2000, 2100],
+                            borderColor: '#00E676',
+                            backgroundColor: 'rgba(0, 230, 118, 0.15)',
+                            fill: true,
+                            tension: 0.3
+                        },
+                        {
+                            label: 'Churned Users',
+                            data: [300, 280, 310, 290, 270, 320, 260, 250, 280, 240, 230, 210],
+                            borderColor: '#FF5252',
+                            backgroundColor: 'rgba(255, 82, 82, 0.15)',
+                            fill: true,
+                            tension: 0.3
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9CA3AF' } },
+                        y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9CA3AF' } }
+                    },
+                    plugins: { legend: { labels: { color: '#E0E3EB', font: { size: 10 } } } }
+                }
+            });
+        }
+
+        function applyGlobalFilters() {
+            const dateVal = document.getElementById('dateSlicer').value;
+            const regionVal = document.getElementById('regionSlicer').value;
+            const deptVal = document.getElementById('deptSlicer').value;
+
+            state.filters.dateRange = dateVal;
+            state.filters.region = regionVal;
+            state.filters.department = deptVal;
+
+            // Show active filter badge
+            const badge = document.getElementById('activeFilterBadge');
+            const badgeText = document.getElementById('filterBadgeText');
+            let activeFiltersText = [];
+
+            if (dateVal !== 'YTD') activeFiltersText.push(dateVal);
+            if (regionVal !== 'ALL') activeFiltersText.push(regionVal);
+            if (deptVal !== 'ALL') activeFiltersText.push(deptVal);
+
+            if (activeFiltersText.length > 0) {
+                badge.classList.remove('hidden');
+                badgeText.innerText = activeFiltersText.join(' | ');
+            } else {
+                badge.classList.add('hidden');
+            }
+
+            // Filter Table
+            let filteredTableData = rawData.filter(item => {
+                const regionMatch = (regionVal === 'ALL' || item.region === regionVal);
+                const deptMatch = (deptVal === 'ALL' || item.dept === deptVal);
+                return regionMatch && deptMatch;
+            });
+
+            renderProductTable(filteredTableData);
+
+            // Dynamically adjust KPI metrics based on filter selections
+            let revMultiplier = regionVal === 'North America' ? 0.45 : (regionVal === 'Europe' ? 0.25 : (regionVal === 'APAC' ? 0.20 : 0.10));
+            if (regionVal === 'ALL') revMultiplier = 1.0;
+
+            document.getElementById('kpi-revenue').innerText = '$' + (12.8 * revMultiplier).toFixed(1) + 'M';
+            document.getElementById('kpi-customers').innerText = Math.round(48290 * revMultiplier).toLocaleString();
+
+            // Highlight/Update Donut Chart Selection
+            if (regionVal !== 'ALL') {
+                const regionLabels = regionDonutInstance.data.labels;
+                const matchIndex = regionLabels.indexOf(regionVal);
+                if(matchIndex !== -1) {
+                    regionDonutInstance.setActiveElements([{ datasetIndex: 0, index: matchIndex }]);
+                    regionDonutInstance.update();
+                }
+            } else {
+                regionDonutInstance.setActiveElements([]);
+                regionDonutInstance.update();
+            }
+        }
+
+        function resetRegionFilter() {
+            document.getElementById('regionSlicer').value = 'ALL';
+            applyGlobalFilters();
+        }
+
+        function resetAllFilters() {
+            document.getElementById('dateSlicer').value = 'YTD';
+            document.getElementById('regionSlicer').value = 'ALL';
+            document.getElementById('deptSlicer').value = 'ALL';
+            applyGlobalFilters();
+        }
+
+        function renderProductTable(data) {
+            const tbody = document.getElementById('productTableBody');
+            tbody.innerHTML = '';
+
+            data.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-pbi-hoverBg/50 transition border-b border-pbi-border/40 dark:border-pbi-border/40 border-pbi-lightBorder";
+
+                let statusBadgeClass = "bg-pbi-green/20 text-pbi-green border-pbi-green/30";
+                if (row.status === 'On Track') statusBadgeClass = "bg-pbi-blue/20 text-pbi-blue border-pbi-blue/30";
+                if (row.status === 'At Risk') statusBadgeClass = "bg-pbi-red/20 text-pbi-red border-pbi-red/30";
+
+                tr.innerHTML = `
+                    <td class="py-3 px-4 font-medium">${row.category}</td>
+                    <td class="py-3 px-4 text-gray-400">${row.region}</td>
+                    <td class="py-3 px-4 text-right font-mono font-semibold">$${(row.revenue / 1000000).toFixed(2)}M</td>
+                    <td class="py-3 px-4 text-right font-mono">${row.units.toLocaleString()}</td>
+                    <td class="py-3 px-4">
+                        <div class="flex items-center gap-2">
+                            <div class="w-full bg-gray-700/40 rounded-full h-2 overflow-hidden">
+                                <div class="bg-pbi-gold h-2 rounded-full" style="width: ${row.margin * 2.5}%"></div>
+                            </div>
+                            <span class="font-mono text-xs w-8 text-right">${row.margin}%</span>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 text-center">
+                        <span class="text-[10px] px-2 py-0.5 rounded-full border font-semibold ${statusBadgeClass}">${row.status}</span>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function filterTable() {
+            const query = document.getElementById('tableSearch').value.toLowerCase();
+            const filtered = rawData.filter(row => 
+                row.category.toLowerCase().includes(query) || 
+                row.region.toLowerCase().includes(query) ||
+                row.dept.toLowerCase().includes(query)
+            );
+            renderProductTable(filtered);
+        }
+
+        function sortTable(columnIndex) {
+            // Simple sorting helper
+            const keys = ['category', 'region', 'revenue', 'units', 'margin'];
+            const key = keys[columnIndex];
+            rawData.sort((a, b) => (a[key] > b[key]) ? 1 : -1);
+            renderProductTable(rawData);
+        }
+
+        function initSchemaDiagram() {
+            const container = document.getElementById('schemaNetwork');
+
+            const nodes = new vis.DataSet([
+                { id: 1, label: 'FactSales\n------------------\nSalesKey (FK)\nDateKey (FK)\nCustomerKey (FK)\nProductKey (FK)\nTerritoryKey (FK)\nRevenue\nMargin', shape: 'box', color: { background: '#F2C80F', border: '#D4AF37' }, font: { color: '#131722', face: 'monospace', size: 12, bold: true } },
+                { id: 2, label: 'DimCustomer\n------------------\nCustomerKey (PK)\nCustomerName\nSegment\nTier', shape: 'box', color: { background: '#2962FF', border: '#1E40AF' }, font: { color: '#FFF', face: 'monospace', size: 11 } },
+                { id: 3, label: 'DimProduct\n------------------\nProductKey (PK)\nProductName\nCategory\nUnitCost', shape: 'box', color: { background: '#2962FF', border: '#1E40AF' }, font: { color: '#FFF', face: 'monospace', size: 11 } },
+                { id: 4, label: 'DimDate\n------------------\nDateKey (PK)\nFullDate\nQuarter\nFiscalYear', shape: 'box', color: { background: '#2962FF', border: '#1E40AF' }, font: { color: '#FFF', face: 'monospace', size: 11 } },
+                { id: 5, label: 'DimTerritory\n------------------\nTerritoryKey (PK)\nRegion\nCountry\nGroup', shape: 'box', color: { background: '#2962FF', border: '#1E40AF' }, font: { color: '#FFF', face: 'monospace', size: 11 } }
+            ]);
+
+            const edges = new vis.DataSet([
+                { from: 2, to: 1, label: '1 : *', arrows: 'to', color: { color: '#00BCD4' }, font: { color: '#00BCD4', size: 12, align: 'middle' } },
+                { from: 3, to: 1, label: '1 : *', arrows: 'to', color: { color: '#00BCD4' }, font: { color: '#00BCD4', size: 12, align: 'middle' } },
+                { from: 4, to: 1, label: '1 : *', arrows: 'to', color: { color: '#00BCD4' }, font: { color: '#00BCD4', size: 12, align: 'middle' } },
+                { from: 5, to: 1, label: '1 : *', arrows: 'to', color: { color: '#00BCD4' }, font: { color: '#00BCD4', size: 12, align: 'middle' } }
+            ]);
+
+            const networkData = { nodes: nodes, edges: edges };
+            const options = {
+                physics: {
+                    enabled: true,
+                    barnesHut: { gravitationalConstant: -3000, centralGravity: 0.3, springLength: 120 }
+                },
+                interaction: { hover: true, dragNodes: true }
+            };
+
+            window.network = new vis.Network(container, networkData, options);
+        }
+
+        function renderSalesDeepDive() {
+            if(window.salesChartRendered) return;
+            window.salesChartRendered = true;
+
+            const ctx1 = document.getElementById('salesDeepDiveChart').getContext('2d');
+            new Chart(ctx1, {
+                type: 'radar',
+                data: {
+                    labels: ['New Business', 'Upsell', 'Renewals', 'Cross-sell', 'Services', 'Partnerships'],
+                    datasets: [{
+                        label: 'Sales Velocity by Stream',
+                        data: [85, 70, 90, 65, 75, 80],
+                        borderColor: '#F2C80F',
+                        backgroundColor: 'rgba(242, 200, 15, 0.2)'
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#E0E3EB' } } } }
+            });
+
+            const ctx2 = document.getElementById('pipelineFunnelChart').getContext('2d');
+            new Chart(ctx2, {
+                type: 'bar',
+                data: {
+                    labels: ['Prospects', 'Qualified', 'Proposal', 'Negotiation', 'Closed Won'],
+                    datasets: [{
+                        label: 'Pipeline Stage Value ($M)',
+                        data: [45.0, 28.2, 18.5, 14.1, 12.8],
+                        backgroundColor: '#2962FF'
+                    }]
+                },
+                options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#E0E3EB' } } } }
+            });
+        }
+
+        function renderCustomerAnalytics() {
+            if(window.customerChartRendered) return;
+            window.customerChartRendered = true;
+
+            const ctx1 = document.getElementById('customerTierChart').getContext('2d');
+            new Chart(ctx1, {
+                type: 'pie',
+                data: {
+                    labels: ['Enterprise', 'Mid-Market', 'SMB', 'Startup'],
+                    datasets: [{
+                        data: [40, 30, 20, 10],
+                        backgroundColor: ['#2962FF', '#00BCD4', '#00E676', '#8E24AA']
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#E0E3EB' } } } }
+            });
+
+            const ctx2 = document.getElementById('npsTrendChart').getContext('2d');
+            new Chart(ctx2, {
+                type: 'line',
+                data: {
+                    labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+                    datasets: [{
+                        label: 'Net Promoter Score (NPS)',
+                        data: [58, 62, 65, 68],
+                        borderColor: '#00E676',
+                        tension: 0.3
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#E0E3EB' } } } }
+            });
+        }
+
+        function renderKPIMatrix() {
+            const container = document.getElementById('kpiMatrixGrid');
+            const kpis = [
+                { title: 'SLA Fulfillment', val: '99.4%', target: '99.0%', status: 'Optimal', icon: 'fa-check-circle', color: 'text-pbi-green' },
+                { title: 'Customer Satisfaction (CSAT)', val: '4.8 / 5.0', target: '4.5', status: 'Optimal', icon: 'fa-star', color: 'text-pbi-gold' },
+                { title: 'Gross Margin Growth', val: '+3.4%', target: '+2.5%', status: 'Optimal', icon: 'fa-chart-line', color: 'text-pbi-blue' },
+                { title: 'Average Sales Cycle', val: '42 Days', target: '45 Days', status: 'Optimal', icon: 'fa-clock', color: 'text-pbi-teal' },
+                { title: 'Server Uptime Reliability', val: '99.99%', target: '99.95%', status: 'Optimal', icon: 'fa-server', color: 'text-pbi-purple' },
+                { title: 'Employee Satisfaction Index', val: '84%', target: '80%', status: 'On Track', icon: 'fa-face-smile', color: 'text-pbi-green' }
+            ];
+
+            container.innerHTML = kpis.map(k => `
+                <div class="bg-pbi-darkBg border border-pbi-border rounded-lg p-4 dark:bg-pbi-darkBg dark:border-pbi-border bg-gray-50 border-pbi-lightBorder">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold text-gray-400 uppercase">${k.title}</span>
+                        <i class="fa-solid ${k.icon} ${k.color} text-base"></i>
+                    </div>
+                    <div class="text-2xl font-bold mb-1">${k.val}</div>
+                    <div class="text-[11px] text-gray-400">Target Benchmark: ${k.target}</div>
+                </div>
+            `).join('');
+        }
+
+        function exportTableToCSV() {
+            let csv = 'Product Category,Region,Revenue,Units,Margin\n';
+            rawData.forEach(row => {
+                csv += `"${row.category}","${row.region}",${row.revenue},${row.units},${row.margin}%\n`;
+            });
+            downloadCSV(csv, 'PowerBI_Product_Performance.csv');
+        }
+
+        function exportReportData() {
+            exportTableToCSV();
+        }
+
+        function downloadCSV(csv, filename) {
+            const csvFile = new Blob([csv], { type: 'text/csv' });
+            const downloadLink = document.createElement('a');
+            downloadLink.download = filename;
+            downloadLink.href = window.URL.createObjectURL(csvFile);
+            downloadLink.style.display = 'none';
+            document.body.appendChild(downloadLink);
+            downloadLink.click();
+            document.body.removeChild(downloadLink);
+        }
+    </script>
+</body>
+</html>
